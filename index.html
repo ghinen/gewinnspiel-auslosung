@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gewinnspiel-Auslosung</title>
+<meta name="claude:search" content="Eine Ziehungsanimation für Gewinnspiele: Man lädt eine Excel-Tabelle mit Kommentaren und Losnummern, eine Lostrommel mit Benutzernamen dreht sich und stoppt bei einem zufälligen Los. Danach erscheint eine Gewinnerkarte mit Kommentar, Plattform und Profilbild, begleitet von Konfetti. Auch bekannt als Losziehung, Glücksrad oder Verlosungstool.">
+<script src="xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg1: #0b1d3a; --bg2: #13325f;
+    --accent: #ffcc33; --accent2: #ff5e7e;
+    --card: #ffffff; --text: #14213d; --muted: #6b7280;
+    --ig: linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888);
+    --fb: #1877f2;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #fff;
+    background: radial-gradient(ellipse at top, var(--bg2), var(--bg1) 70%);
+    overflow-x: hidden;
+  }
+  #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+  main { max-width: 1100px; margin: 0 auto; padding: 32px 20px 60px; min-height: 100%;
+         display: flex; flex-direction: column; align-items: center; }
+  h1 { font-size: clamp(28px, 4vw, 48px); margin: 8px 0 4px; letter-spacing: .5px; text-align: center; }
+  h1 small { display: block; font-size: .4em; font-weight: 400; opacity: .75; margin-top: 6px; }
+
+  /* Setup */
+  #setup { width: 100%; max-width: 720px; margin-top: 24px; }
+  .drop {
+    border: 2px dashed rgba(255,255,255,.35); border-radius: 18px; padding: 36px 20px;
+    text-align: center; cursor: pointer; transition: .2s; background: rgba(255,255,255,.04);
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: rgba(255,204,51,.08); }
+  .drop b { color: var(--accent); }
+  .drop p { margin: 6px 0; }
+  .hint { font-size: 13px; opacity: .7; }
+  .info { margin-top: 18px; padding: 14px 18px; border-radius: 14px; background: rgba(255,255,255,.08); line-height: 1.5; }
+  .info.err { background: rgba(255,94,126,.2); }
+  .stats { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin: 14px 0 4px; }
+  .stat { background: rgba(255,255,255,.1); border-radius: 12px; padding: 10px 16px; text-align: center; min-width: 120px; }
+  .stat b { display: block; font-size: 26px; color: var(--accent); }
+  .opts { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 0; font-size: 15px; }
+  .opts label { cursor: pointer; }
+
+  button {
+    font: inherit; border: 0; border-radius: 999px; cursor: pointer; transition: transform .15s, opacity .2s;
+  }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .4; cursor: default; }
+  .primary {
+    background: linear-gradient(135deg, var(--accent), #ff9f1c); color: #1b1300; font-weight: 800;
+    font-size: 22px; padding: 18px 44px; box-shadow: 0 10px 30px rgba(255,180,0,.35);
+  }
+  .ghost { background: rgba(255,255,255,.12); color: #fff; padding: 10px 20px; font-size: 15px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 22px; }
+
+  /* Stage */
+  #stage { display: none; width: 100%; flex-direction: column; align-items: center; margin-top: 26px; }
+  .machine {
+    position: relative; width: min(760px, 100%); height: 330px; border-radius: 24px; overflow: hidden;
+    background: linear-gradient(#0a1830, #122a52 50%, #0a1830);
+    box-shadow: inset 0 0 0 4px rgba(255,204,51,.6), 0 20px 60px rgba(0,0,0,.45);
+  }
+  .machine::before, .machine::after {
+    content: ""; position: absolute; left: 0; right: 0; height: 110px; z-index: 2; pointer-events: none;
+  }
+  .machine::before { top: 0; background: linear-gradient(#0a1830, transparent); }
+  .machine::after { bottom: 0; background: linear-gradient(transparent, #0a1830); }
+  .window {
+    position: absolute; left: 14px; right: 14px; top: 50%; height: 84px; transform: translateY(-50%);
+    border-radius: 16px; border: 3px solid var(--accent); z-index: 3; pointer-events: none;
+    box-shadow: 0 0 30px rgba(255,204,51,.45), inset 0 0 20px rgba(255,204,51,.2);
+  }
+  .reel { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  .item {
+    height: 84px; display: flex; align-items: center; gap: 16px; padding: 0 34px;
+    font-size: 30px; font-weight: 700; white-space: nowrap; overflow: hidden;
+  }
+  .item .no { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 90px; text-align: right; font-size: 26px; }
+  .item .nm { overflow: hidden; text-overflow: ellipsis; }
+  .item .pf { margin-left: auto; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; opacity: .9; }
+  .pf.instagram { background: var(--ig); }
+  .pf.facebook { background: var(--fb); }
+  .pf.other { background: #555; }
+
+  .status { margin-top: 18px; font-size: 18px; opacity: .85; min-height: 26px; text-align: center; }
+
+  /* Winner */
+  #winner {
+    display: none; width: min(760px, 100%); margin-top: 26px; background: var(--card); color: var(--text);
+    border-radius: 24px; padding: 30px 32px 28px; box-shadow: 0 30px 80px rgba(0,0,0,.5);
+    position: relative; text-align: center;
+  }
+  #winner.show { display: block; animation: pop .7s cubic-bezier(.2,1.4,.4,1); }
+  @keyframes pop { from { transform: scale(.6) translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .ribbon {
+    position: absolute; top: -18px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(135deg, var(--accent2), #ff8a5c); color: #fff; font-weight: 800;
+    padding: 8px 26px; border-radius: 999px; font-size: 18px; letter-spacing: 1px; white-space: nowrap;
+    box-shadow: 0 8px 20px rgba(255,94,126,.4);
+  }
+  .avatar {
+    width: 132px; height: 132px; margin: 14px auto 12px; border-radius: 50%; position: relative;
+    padding: 5px; background: var(--ig); cursor: pointer;
+  }
+  .avatar.facebook { background: var(--fb); }
+  .avatar.other { background: #9ca3af; }
+  .avatar .in {
+    width: 100%; height: 100%; border-radius: 50%; border: 4px solid #fff; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; font-size: 50px; font-weight: 800; color: #fff;
+    background: #334155;
+  }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .avatar .tip {
+    position: absolute; bottom: -4px; right: -4px; background: #fff; color: var(--text); border-radius: 999px;
+    width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; font-size: 18px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  }
+  .avatar.over { outline: 4px dashed var(--accent); outline-offset: 6px; }
+  .wname { font-size: clamp(26px, 4vw, 38px); font-weight: 800; margin: 0; word-break: break-word; }
+  .wmeta { color: var(--muted); margin: 6px 0 16px; font-size: 15px; }
+  .wmeta .pf { color: #fff; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+  .wcomment {
+    font-size: clamp(18px, 2.4vw, 24px); line-height: 1.45; background: #f3f4f6; border-radius: 18px;
+    padding: 18px 22px; margin: 0; white-space: pre-wrap; word-break: break-word; position: relative;
+  }
+  .wcomment::before { content: "“"; position: absolute; left: 10px; top: -14px; font-size: 64px; color: var(--accent2); opacity: .6; font-family: Georgia, serif; }
+  .lucky { font-size: 15px; color: var(--muted); margin-top: 14px; }
+  .lucky b { color: var(--text); font-size: 22px; }
+
+  #history { width: min(760px, 100%); margin-top: 26px; display: none; }
+  #history h3 { margin: 0 0 8px; font-size: 16px; opacity: .8; font-weight: 600; }
+  #history ol { margin: 0; padding-left: 22px; line-height: 1.7; opacity: .9; }
+
+  .fs { position: fixed; top: 14px; right: 14px; z-index: 60; }
+  @media print { .row, .fs, #setup, .status { display: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="confetti"></canvas>
+<button class="ghost fs" id="fsBtn" title="Vollbild">⛶ Vollbild</button>
+
+<main>
+  <h1 id="title">🎁 Gewinnspiel-Auslosung<small id="subtitle">Wer gewinnt?</small></h1>
+
+  <section id="setup">
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv" hidden>
+      <p style="font-size:42px;margin:0">📄</p>
+      <p><b>Excel-Datei hier ablegen</b> oder klicken zum Auswählen</p>
+      <p class="hint">Die Datei wird nur in diesem Browser gelesen und nirgendwo hochgeladen.</p>
+    </label>
+    <div id="loadInfo"></div>
+  </section>
+
+  <section id="stage">
+    <div class="machine"><div class="window"></div><div class="reel" id="reel"></div></div>
+    <div class="status" id="status"></div>
+    <div class="row" id="drawRow">
+      <button class="primary" id="drawBtn">🎲 Ziehung starten</button>
+    </div>
+
+    <article id="winner">
+      <div class="ribbon">🏆 GEWINNER*IN</div>
+      <div class="avatar" id="avatar" title="Profilbild hier ablegen oder klicken">
+        <div class="in" id="avatarIn"></div>
+        <div class="tip">📷</div>
+        <input type="file" id="avatarFile" accept="image/*" hidden>
+      </div>
+      <p class="wname" id="wName"></p>
+      <p class="wmeta" id="wMeta"></p>
+      <p class="wcomment" id="wComment"></p>
+      <p class="lucky">Losnummer <b id="wNo"></b></p>
+    </article>
+
+    <div class="row" id="afterRow" style="display:none">
+      <button class="ghost" id="againBtn">🔁 Weitere Person ziehen</button>
+      <button class="ghost" id="resetBtn">📄 Andere Datei laden</button>
+    </div>
+
+    <div id="history"><h3>Bisher gezogen</h3><ol id="histList"></ol></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const ITEM_H = 84;
+
+  // Optional: Titel über URL anpassen, z.B. ?titel=Adventsgewinnspiel&untertitel=Gutschein
+  const q = new URLSearchParams(location.search);
+  if (q.get("titel")) $("title").firstChild.textContent = q.get("titel") + " ";
+  if (q.get("untertitel")) $("subtitle").textContent = q.get("untertitel");
+
+  let entries = [];         // alle gültigen Lose
+  let pool = [];            // noch ziehbare Lose
+  let drawn = [];           // bisherige Gewinner
+  let spinning = false;
+
+  // ---------- Excel einlesen ----------
+  const norm = s => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  const COLS = {
+    no:      ["losnummer", "los", "losnr", "nummer", "nr", "ticket"],
+    user:    ["username", "benutzername", "name", "user", "profil", "profilname", "nutzer", "author", "autor"],
+    comment: ["comment", "kommentar", "text", "message", "nachricht"],
+    platform:["platform", "plattform", "quelle", "kanal", "netzwerk"],
+    avatar:  ["profilbild", "avatar", "bild", "profilepicture", "profilepic", "image", "foto", "bildurl", "avatarurl"],
+  };
+
+  function findHeader(rows) {
+    for (let r = 0; r < Math.min(rows.length, 15); r++) {
+      const h = rows[r].map(norm);
+      const idx = {};
+      for (const [k, names] of Object.entries(COLS)) {
+        idx[k] = names.map(n => h.indexOf(n)).find(i => i >= 0) ?? -1;
+      }
+      if (idx.no >= 0 && (idx.user >= 0 || idx.comment >= 0)) return { row: r, idx };
+    }
+    return null;
+  }
+
+  function guessPlatform(raw, fallback) {
+    const p = norm(raw);
+    if (p.includes("insta") || p === "ig") return "instagram";
+    if (p.includes("face") || p === "fb") return "facebook";
+    return p ? "other" : fallback;
+  }
+  const platformLabel = p => ({ instagram: "Instagram", facebook: "Facebook" }[p] || "Sonstige");
+
+  function parseWorkbook(wb) {
+    // Bevorzugt Blatt "Comments"/"Kommentare", sonst das erste Blatt mit passenden Spalten
+    const names = [...wb.SheetNames].sort((a, b) => {
+      const pa = /comment|kommentar|teilnehm|los/i.test(a) ? 0 : 1;
+      const pb = /comment|kommentar|teilnehm|los/i.test(b) ? 0 : 1;
+      return pa - pb;
+    });
+    for (const name of names) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: "" });
+      const hdr = findHeader(rows);
+      if (!hdr) continue;
+      const { idx } = hdr;
+      const list = [], skipped = [];
+      const seenNo = new Map();
+      for (let r = hdr.row + 1; r < rows.length; r++) {
+        const row = rows[r];
+        const noRaw = row[idx.no];
+        const user = idx.user >= 0 ? String(row[idx.user]).trim() : "";
+        const comment = idx.comment >= 0 ? String(row[idx.comment]).trim() : "";
+        if (!user && !comment) continue;              // leere Zeilen / Formelzeilen überspringen
+        const no = Number(String(noRaw).trim());
+        if (noRaw === "" || !Number.isFinite(no)) { skipped.push(r + 1); continue; }
+        const e = {
+          no, user: user.replace(/^@/, ""), comment,
+          platform: guessPlatform(idx.platform >= 0 ? row[idx.platform] : "", "other"),
+          avatar: idx.avatar >= 0 ? String(row[idx.avatar]).trim() : "",
+          excelRow: r + 1,
+        };
+        if (seenNo.has(no)) e.dupNo = seenNo.get(no);
+        seenNo.set(no, r + 1);
+        list.push(e);
+      }
+      if (list.length) return { sheet: name, list, skipped };
+    }
+    return null;
+  }
+
+  function loadFile(file) {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const wb = XLSX.read(ev.target.result, { type: "array" });
+        const res = parseWorkbook(wb);
+        if (!res) {
+          showInfo(`<b>Keine Teilnehmenden gefunden.</b><br>Die Tabelle braucht eine Spalte <b>Losnummer</b> und eine Spalte <b>username</b> (oder <b>Name</b>) bzw. <b>comment</b> (oder <b>Kommentar</b>).`, true);
+          return;
+        }
+        entries = res.list;
+        renderSetup(file.name, res);
+      } catch (err) {
+        showInfo("Die Datei konnte nicht gelesen werden: " + err.message, true);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function showInfo(html, err) {
+    $("loadInfo").innerHTML = `<div class="info${err ? " err" : ""}">${html}</div>`;
+  }
+
+  function renderSetup(fileName, res) {
+    const ig = entries.filter(e => e.platform === "instagram").length;
+    const fb = entries.filter(e => e.platform === "facebook").length;
+    const people = new Set(entries.map(e => e.platform + ":" + e.user.toLowerCase())).size;
+    const dups = entries.filter(e => e.dupNo);
+    let warn = "";
+    if (dups.length) warn += `<p>⚠️ Doppelte Losnummern: ${dups.map(d => `<b>${d.no}</b> (Zeilen ${d.dupNo} und ${d.excelRow})`).join(", ")}</p>`;
+    if (res.skipped.length) warn += `<p>⚠️ Ohne Losnummer, daher nicht im Lostopf: Zeile ${res.skipped.join(", ")}</p>`;
+    showInfo(`
+      <div>📄 <b>${esc(fileName)}</b> · Blatt „${esc(res.sheet)}“</div>
+      <div class="stats">
+        <div class="stat"><b>${entries.length}</b>Lose</div>
+        <div class="stat"><b>${people}</b>Personen</div>
+        <div class="stat"><b>${ig}</b>Instagram</div>
+        <div class="stat"><b>${fb}</b>Facebook</div>
+      </div>
+      ${warn}
+      <div class="opts">
+        <label><input type="checkbox" id="onePer"> Nur <b>ein Los pro Person</b> (bei mehreren Kommentaren zählt das erste)</label>
+        <label><input type="checkbox" id="noRepeat" checked> Bereits gezogene Personen bei weiteren Ziehungen ausschließen</label>
+      </div>
+      <div class="row"><button class="primary" id="goBtn">Weiter zur Auslosung →</button></div>
+    `);
+    $("goBtn").onclick = startStage;
+  }
+
+  function startStage() {
+    const onePer = $("onePer").checked;
+    window.__noRepeat = $("noRepeat").checked;
+    if (onePer) {
+      const seen = new Set();
+      pool = [...entries].sort((a, b) => a.no - b.no).filter(e => {
+        const k = e.platform + ":" + e.user.toLowerCase();
+        if (!e.user) return true;
+        if (seen.has(k)) return false;
+        seen.add(k); return true;
+      });
+    } else pool = [...entries];
+    drawn = [];
+    $("setup").style.display = "none";
+    $("stage").style.display = "flex";
+    $("winner").classList.remove("show");
+    $("afterRow").style.display = "none";
+    $("drawRow").style.display = "flex";
+    $("history").style.display = "none";
+    $("histList").innerHTML = "";
+    $("status").textContent = `${pool.length} Lose im Lostopf`;
+    buildReel(shuffle([...pool]).slice(0, 12), 0);
+  }
+
+  // ---------- Zufall ----------
+  function randInt(n) {            // fairer Zufall über crypto, ohne Modulo-Verzerrung
+    const max = Math.floor(0xFFFFFFFF / n) * n;
+    const a = new Uint32Array(1);
+    do crypto.getRandomValues(a); while (a[0] >= max);
+    return a[0] % n;
+  }
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) { const j = randInt(i + 1); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    return arr;
+  }
+
+  // ---------- Walze ----------
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function itemHTML(e) {
+    const name = e.user ? "@" + e.user : (e.comment.slice(0, 40) || "–");
+    return `<div class="item"><span class="no">#${e.no}</span><span class="nm">${esc(name)}</span><span class="pf ${e.platform}">${platformLabel(e.platform)}</span></div>`;
+  }
+  function buildReel(list, offsetIdx) {
+    const reel = $("reel");
+    reel.innerHTML = list.map(itemHTML).join("");
+    reel.style.transition = "none";
+    setReelPos(offsetIdx);
+  }
+  function setReelPos(idx) {
+    const machineH = 330;
+    const y = machineH / 2 - ITEM_H / 2 - idx * ITEM_H;
+    $("reel").style.transform = `translateY(${y}px)`;
+  }
+
+  function draw() {
+    if (spinning) return;
+    const candidates = window.__noRepeat
+      ? pool.filter(e => !drawn.some(d => d === e || (e.user && d.user.toLowerCase() === e.user.toLowerCase() && d.platform === e.platform)))
+      : pool;
+    if (!candidates.length) { $("status").textContent = "Keine Lose mehr im Lostopf."; return; }
+    spinning = true;
+    $("drawBtn").disabled = true;
+    $("againBtn").disabled = true;
+    $("winner").classList.remove("show");
+    $("status").textContent = "Die Lostrommel dreht sich …";
+
+    const winner = candidates[randInt(candidates.length)];
+
+    // Walze: viele zufällige Einträge, Gewinner an fester Stelle nahe dem Ende
+    const N = 70, winIdx = N - 4;
+    const seq = [];
+    for (let i = 0; i < N; i++) seq.push(candidates[randInt(candidates.length)]);
+    seq[winIdx] = winner;
+    buildReel(seq, 2);
+    void $("reel").offsetHeight;
+
+    const duration = 6500;
+    const reel = $("reel");
+    reel.style.transition = `transform ${duration}ms cubic-bezier(.12,.72,.1,1)`;
+    setReelPos(winIdx);
+
+    // Tick-Geräusch während die Walze läuft
+    const ticker = startTicks(duration);
+    setTimeout(() => {
+      ticker.stop();
+      spinning = false;
+      reveal(winner);
+    }, duration + 250);
+  }
+
+  // ---------- Ton ----------
+  let actx;
+  function beep(freq, len, vol = .08, type = "triangle") {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime + len);
+      o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + len);
+    } catch (_) {}
+  }
+  function startTicks(duration) {
+    let last = null, raf, stopped = false;
+    const reel = $("reel");
+    const loop = () => {
+      if (stopped) return;
+      const m = new DOMMatrix(getComputedStyle(reel).transform);
+      const idx = Math.round(-m.m42 / ITEM_H);
+      if (idx !== last) { if (last !== null) beep(900, .03, .05, "square"); last = idx; }
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+    return { stop() { stopped = true; cancelAnimationFrame(raf); } };
+  }
+  function fanfare() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, .35, .12), i * 140)); }
+
+  // ---------- Gewinner anzeigen ----------
+  function initials(name) {
+    const s = name.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    return (s.split(" ").slice(0, 2).map(w => w[0]).join("") || "?").toUpperCase();
+  }
+  function reveal(w) {
+    drawn.push(w);
+    fanfare();
+    confetti();
+    $("status").textContent = "";
+    $("wName").textContent = w.user ? "@" + w.user : "Gewinner*in";
+    $("wMeta").innerHTML = `Kommentar auf <span class="pf ${w.platform}">${platformLabel(w.platform)}</span>`;
+    $("wComment").textContent = w.comment || "–";
+    $("wNo").textContent = w.no;
+    const av = $("avatar"); av.className = "avatar " + w.platform;
+    setAvatar(w.avatar || null, w);
+    $("winner").classList.add("show");
+    setTimeout(() => $("winner").scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+    $("drawRow").style.display = "none";
+    $("afterRow").style.display = "flex";
+    $("againBtn").disabled = false;
+    const li = document.createElement("li");
+    li.textContent = `#${w.no} · ${w.user ? "@" + w.user : "–"} (${platformLabel(w.platform)})`;
+    $("histList").appendChild(li);
+    $("history").style.display = drawn.length > 1 ? "block" : "none";
+  }
+  let current = null;
+  function setAvatar(src, w) {
+    if (w) current = w;
+    const box = $("avatarIn");
+    box.innerHTML = "";
+    if (src) {
+      const img = new Image();
+      img.alt = "Profilbild";
+      img.onerror = () => { box.textContent = initials(current.user || "?"); };
+      img.src = src;
+      box.appendChild(img);
+    } else box.textContent = initials(current.user || "?");
+  }
+  // Profilbild nachträglich per Klick oder Drag & Drop (z. B. Screenshot) einsetzen
+  const av = $("avatar");
+  av.onclick = () => $("avatarFile").click();
+  $("avatarFile").onchange = e => useImage(e.target.files[0]);
+  av.ondragover = e => { e.preventDefault(); av.classList.add("over"); };
+  av.ondragleave = () => av.classList.remove("over");
+  av.ondrop = e => { e.preventDefault(); av.classList.remove("over"); useImage(e.dataTransfer.files[0]); };
+  function useImage(f) {
+    if (!f || !f.type.startsWith("image/")) return;
+    const url = URL.createObjectURL(f);
+    if (current) current.avatar = url;
+    setAvatar(url);
+  }
+
+  // ---------- Konfetti ----------
+  function confetti() {
+    const c = $("confetti"), ctx = c.getContext("2d");
+    c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
+    ctx.scale(devicePixelRatio, devicePixelRatio);
+    const colors = ["#ffcc33", "#ff5e7e", "#4ade80", "#60a5fa", "#c084fc", "#ffffff"];
+    const parts = Array.from({ length: 260 }, () => ({
+      x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .45,
+      vx: (Math.random() - .5) * 18, vy: -Math.random() * 18 - 6,
+      w: 6 + Math.random() * 8, h: 8 + Math.random() * 10,
+      r: Math.random() * 6, vr: (Math.random() - .5) * .4, col: colors[Math.floor(Math.random() * colors.length)],
+    }));
+    const t0 = performance.now();
+    (function frame(t) {
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      for (const p of parts) {
+        p.vy += .38; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.col;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2))); ctx.restore();
+      }
+      if (t - t0 < 5000) requestAnimationFrame(frame); else ctx.clearRect(0, 0, innerWidth, innerHeight);
+    })(t0);
+  }
+
+  // ---------- Bedienung ----------
+  $("file").onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
+  const drop = $("drop");
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); e.dataTransfer.files[0] && loadFile(e.dataTransfer.files[0]); };
+  $("drawBtn").onclick = draw;
+  $("againBtn").onclick = () => { $("afterRow").style.display = "none"; $("drawRow").style.display = "flex"; draw(); };
+  $("resetBtn").onclick = () => { $("stage").style.display = "none"; $("setup").style.display = "block"; $("file").value = ""; $("loadInfo").innerHTML = ""; };
+  $("fsBtn").onclick = () => { try { const r = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); r?.catch?.(() => {}); } catch (_) {} };
+  document.addEventListener("keydown", e => {
+    if (e.code === "Space" && $("stage").style.display === "flex" && !spinning) { e.preventDefault(); draw(); }
+  });
+})();
+</script>
+</body>
+</html>
