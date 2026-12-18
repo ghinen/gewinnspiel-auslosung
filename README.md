@@ -8,6 +8,11 @@ Ziehungsanimation für Gewinnspiele: Excel-Datei laden → Lostrommel dreht sich
 3. „Weiter zur Auslosung" → „Ziehung starten" (oder Leertaste). „⛶ Vollbild" für Bildschirm/Beamer.
 4. Profilbild: nach der Ziehung einen Screenshot des Profilbilds auf den runden Kreis ziehen (oder draufklicken).
 
+## Am Handy aufnehmen
+- Seite im Hochformat öffnen. Ohne Browserleiste geht es so: in Safari „Teilen → Zum Home-Bildschirm“, in Chrome „⋮ → Zum Startbildschirm hinzufügen“, dann über das neue Symbol starten.
+- Bildschirmaufnahme starten → „Ziehung starten“ antippen. Die Lostrommel dreht sich, danach füllt die Gewinnerkarte den Bildschirm. Die Knöpfe erscheinen erst nach ein paar Sekunden.
+- Ton: Beim iPhone muss der Stummschalter aus sein, sonst gibt es keine Tick-Geräusche.
+
 ## Aufbau der Tabelle
 Gelesen wird das Blatt „Comments" (sonst das erste passende Blatt). Erkannte Spalten:
 

@@ -2,7 +2,12 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1d3a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Auslosung">
 <title>Gewinnspiel-Auslosung</title>
 <meta name="claude:search" content="Eine Ziehungsanimation für Gewinnspiele: Man lädt eine Excel-Tabelle mit Kommentaren und Losnummern, eine Lostrommel mit Benutzernamen dreht sich und stoppt bei einem zufälligen Los. Danach erscheint eine Gewinnerkarte mit Kommentar, Plattform und Profilbild, begleitet von Konfetti. Auch bekannt als Losziehung, Glücksrad oder Verlosungstool.">
 <script src="xlsx.full.min.js"></script>
@@ -15,7 +20,9 @@
     --fb: #1877f2;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
+  html, body { margin: 0; min-height: 100%; }
+  html { background: var(--bg1); -webkit-text-size-adjust: 100%; }
+  button, label, .avatar { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   body {
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     color: #fff;
@@ -23,7 +30,8 @@
     overflow-x: hidden;
   }
   #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
-  main { max-width: 1100px; margin: 0 auto; padding: 32px 20px 60px; min-height: 100%;
+  main { max-width: 1100px; margin: 0 auto; min-height: 100vh; min-height: 100dvh;
+         padding: max(32px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
          display: flex; flex-direction: column; align-items: center; }
   h1 { font-size: clamp(28px, 4vw, 48px); margin: 8px 0 4px; letter-spacing: .5px; text-align: center; }
   h1 small { display: block; font-size: .4em; font-weight: 400; opacity: .75; margin-top: 6px; }
@@ -31,7 +39,7 @@
   /* Setup */
   #setup { width: 100%; max-width: 720px; margin-top: 24px; }
   .drop {
-    border: 2px dashed rgba(255,255,255,.35); border-radius: 18px; padding: 36px 20px;
+    display: block; border: 2px dashed rgba(255,255,255,.35); border-radius: 18px; padding: 36px 20px;
     text-align: center; cursor: pointer; transition: .2s; background: rgba(255,255,255,.04);
   }
   .drop:hover, .drop.over { border-color: var(--accent); background: rgba(255,204,51,.08); }
@@ -61,23 +69,25 @@
   /* Stage */
   #stage { display: none; width: 100%; flex-direction: column; align-items: center; margin-top: 26px; }
   .machine {
-    position: relative; width: min(760px, 100%); height: 330px; border-radius: 24px; overflow: hidden;
+    --ih: 84px; --mh: 330px;
+    position: relative; width: min(760px, 100%); height: var(--mh); border-radius: 24px; overflow: hidden;
+    transition: height .6s ease, opacity .5s ease, margin .6s ease;
     background: linear-gradient(#0a1830, #122a52 50%, #0a1830);
     box-shadow: inset 0 0 0 4px rgba(255,204,51,.6), 0 20px 60px rgba(0,0,0,.45);
   }
   .machine::before, .machine::after {
-    content: ""; position: absolute; left: 0; right: 0; height: 110px; z-index: 2; pointer-events: none;
+    content: ""; position: absolute; left: 0; right: 0; height: calc((var(--mh) - var(--ih)) / 2 - 10px); z-index: 2; pointer-events: none;
   }
   .machine::before { top: 0; background: linear-gradient(#0a1830, transparent); }
   .machine::after { bottom: 0; background: linear-gradient(transparent, #0a1830); }
   .window {
-    position: absolute; left: 14px; right: 14px; top: 50%; height: 84px; transform: translateY(-50%);
+    position: absolute; left: 14px; right: 14px; top: 50%; height: var(--ih); transform: translateY(-50%);
     border-radius: 16px; border: 3px solid var(--accent); z-index: 3; pointer-events: none;
     box-shadow: 0 0 30px rgba(255,204,51,.45), inset 0 0 20px rgba(255,204,51,.2);
   }
   .reel { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
   .item {
-    height: 84px; display: flex; align-items: center; gap: 16px; padding: 0 34px;
+    height: var(--ih); display: flex; align-items: center; gap: 16px; padding: 0 34px;
     font-size: 30px; font-weight: 700; white-space: nowrap; overflow: hidden;
   }
   .item .no { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 90px; text-align: right; font-size: 26px; }
@@ -137,6 +147,36 @@
   #history ol { margin: 0; padding-left: 22px; line-height: 1.7; opacity: .9; }
 
   .fs { position: fixed; top: 14px; right: 14px; z-index: 60; }
+  /* ---------- Handy ---------- */
+  @media (max-width: 600px) {
+    main { padding-top: max(20px, env(safe-area-inset-top)); }
+    h1 { font-size: 26px; }
+    h1 small { font-size: 15px; }
+    .fs { display: none; }
+    #setup { margin-top: 16px; }
+    .drop { padding: 26px 14px; }
+    .stat { min-width: 0; flex: 1 1 40%; padding: 8px 10px; }
+    .stat b { font-size: 22px; }
+    .primary { font-size: 20px; padding: 16px 30px; width: 100%; max-width: 360px; }
+    .ghost { padding: 12px 18px; }
+    #stage { margin-top: 18px; }
+    .machine { --ih: 62px; --mh: min(56vh, 400px); border-radius: 20px; }
+    .machine.done { --mh: 0px; opacity: 0; margin: 0; box-shadow: none; }
+    .window { left: 8px; right: 8px; border-radius: 14px; }
+    .item { font-size: 21px; gap: 10px; padding: 0 18px; }
+    .item .no { font-size: 17px; min-width: 52px; }
+    .item .pf { font-size: 0; width: 14px; height: 14px; padding: 0; flex: none; }
+    .status { font-size: 16px; }
+    #winner { margin-top: 30px; padding: 26px 18px 20px; border-radius: 22px; }
+    .ribbon { font-size: 15px; padding: 7px 20px; }
+    .avatar { width: 116px; height: 116px; margin-top: 10px; }
+    .avatar .in { font-size: 42px; }
+    .wname { font-size: 26px; }
+    .wcomment { font-size: 19px; padding: 16px; max-height: 38vh; overflow-y: auto; }
+    .lucky b { font-size: 24px; }
+    #history { font-size: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) { #winner.show { animation: none; } .machine { transition: none; } }
   @media print { .row, .fs, #setup, .status { display: none !important; } }
 </style>
 </head>
@@ -189,7 +229,9 @@
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const ITEM_H = 84;
+  const machine = () => document.querySelector(".machine");
+  const itemH = () => parseFloat(getComputedStyle(machine()).getPropertyValue("--ih")) || 84;
+  const mobile = () => matchMedia("(max-width: 600px)").matches;
 
   // Optional: Titel über URL anpassen, z.B. ?titel=Adventsgewinnspiel&untertitel=Gutschein
   const q = new URLSearchParams(location.search);
@@ -335,6 +377,9 @@
     $("winner").classList.remove("show");
     $("afterRow").style.display = "none";
     $("drawRow").style.display = "flex";
+    $("drawRow").style.visibility = "visible";
+    $("drawBtn").disabled = false;
+    machine().classList.remove("done");
     $("history").style.display = "none";
     $("histList").innerHTML = "";
     $("status").textContent = `${pool.length} Lose im Lostopf`;
@@ -365,9 +410,11 @@
     reel.style.transition = "none";
     setReelPos(offsetIdx);
   }
+  let lastIdx = 0;
   function setReelPos(idx) {
-    const machineH = 330;
-    const y = machineH / 2 - ITEM_H / 2 - idx * ITEM_H;
+    lastIdx = idx;
+    const ih = itemH(), mh = machine().clientHeight || 330;
+    const y = mh / 2 - ih / 2 - idx * ih;
     $("reel").style.transform = `translateY(${y}px)`;
   }
 
@@ -379,8 +426,11 @@
     if (!candidates.length) { $("status").textContent = "Keine Lose mehr im Lostopf."; return; }
     spinning = true;
     $("drawBtn").disabled = true;
+    $("drawRow").style.visibility = "hidden";
     $("againBtn").disabled = true;
     $("winner").classList.remove("show");
+    machine().classList.remove("done");
+    if (mobile()) scrollTo({ top: 0 });
     $("status").textContent = "Die Lostrommel dreht sich …";
 
     const winner = candidates[randInt(candidates.length)];
@@ -425,7 +475,7 @@
     const loop = () => {
       if (stopped) return;
       const m = new DOMMatrix(getComputedStyle(reel).transform);
-      const idx = Math.round(-m.m42 / ITEM_H);
+      const idx = Math.round(-m.m42 / itemH());
       if (idx !== last) { if (last !== null) beep(900, .03, .05, "square"); last = idx; }
       raf = requestAnimationFrame(loop);
     };
@@ -450,15 +500,20 @@
     $("wNo").textContent = w.no;
     const av = $("avatar"); av.className = "avatar " + w.platform;
     setAvatar(w.avatar || null, w);
-    $("winner").classList.add("show");
-    setTimeout(() => $("winner").scrollIntoView({ behavior: "smooth", block: "center" }), 300);
     $("drawRow").style.display = "none";
-    $("afterRow").style.display = "flex";
-    $("againBtn").disabled = false;
+    if (mobile()) {
+      machine().classList.add("done");
+      setTimeout(() => $("winner").classList.add("show"), 350);
+    } else {
+      $("winner").classList.add("show");
+      setTimeout(() => $("winner").scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+    }
+    // Knöpfe erst nach ein paar Sekunden einblenden, damit die Aufnahme sauber bleibt
+    setTimeout(() => { $("afterRow").style.display = "flex"; $("againBtn").disabled = false; }, 3500);
     const li = document.createElement("li");
     li.textContent = `#${w.no} · ${w.user ? "@" + w.user : "–"} (${platformLabel(w.platform)})`;
     $("histList").appendChild(li);
-    $("history").style.display = drawn.length > 1 ? "block" : "none";
+    $("history").style.display = drawn.length > 1 && !mobile() ? "block" : "none";
   }
   let current = null;
   function setAvatar(src, w) {
@@ -519,6 +574,7 @@
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); e.dataTransfer.files[0] && loadFile(e.dataTransfer.files[0]); };
   $("drawBtn").onclick = draw;
   $("againBtn").onclick = () => { $("afterRow").style.display = "none"; $("drawRow").style.display = "flex"; draw(); };
+  addEventListener("resize", () => { if (!spinning) setReelPos(Math.round(lastIdx)); });
   $("resetBtn").onclick = () => { $("stage").style.display = "none"; $("setup").style.display = "block"; $("file").value = ""; $("loadInfo").innerHTML = ""; };
   $("fsBtn").onclick = () => { try { const r = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); r?.catch?.(() => {}); } catch (_) {} };
   document.addEventListener("keydown", e => {
